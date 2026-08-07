@@ -1,5 +1,5 @@
 esphome:
-  name: ta
+  name: smartheat
   includes:
     - flashinfo.h
 
@@ -12,6 +12,10 @@ esp32:
         minimum_chip_revision: 3.1
         sram1_as_iram: true
 
+external_components:
+  - source:
+      type: local
+      path: components
 debug:
   update_interval: 5s
 
@@ -34,13 +38,41 @@ web_server:
   port: 80
   version: 3
   local: true
+uart:
+  - id: modbus_uart
+    baud_rate: 19200
+    tx_pin: 4
+    rx_pin: 36
+    data_bits: 8
+    parity: NONE
+    stop_bits: 2
 
-external_components:
-  - source:
-      type: local
-      path: components
+modbus:
+  id: smartheat_modbus_client
+  uart_id: modbus_uart
+  role: client
+
+smartheat:
+  - modbus_id: smartheat_modbus_client
+    smartheat_address: 0x1
+    setup_priority: -10
+    update_interval: 5s
+    language: de
+
+binary_sensor:
+  - id: smartheat_digital_1
+    platform: smartheat
+    address: 1
+
+switch:
+  - id: smartheat_digital_26
+    platform: smartheat
+    address: 26
 
 sensor:
+  - id: smartheat_analog7
+    platform: smartheat
+    address: 7
   - platform: uptime
     type: seconds
     name: Uptime Sensor
@@ -59,6 +91,12 @@ sensor:
       name: "Loop Time"
     cpu_frequency:
       name: "CPU Frequency"
+
+number:
+# SmartHeat
+  - id: smartheat_analog_1
+    platform: smartheat
+    address: 1
 
 text_sensor:
   - platform: template
