@@ -73,6 +73,7 @@ sensor:
   - id: smartheat_analog7
     platform: smartheat
     address: 7
+
   - platform: uptime
     type: seconds
     name: Uptime Sensor
@@ -93,7 +94,6 @@ sensor:
       name: "CPU Frequency"
 
 number:
-# SmartHeat
   - id: smartheat_analog_1
     platform: smartheat
     address: 1
