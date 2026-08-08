@@ -5,6 +5,7 @@
 
 #include <deque>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace esphome::smartheat {
@@ -77,7 +78,10 @@ class SmartHeat : public PollingComponent, public modbus::ModbusClientDevice {
   std::vector<SmartHeatAddressRange> register_ranges_;
   bool ranges_computed_{false};
   std::deque<SmartHeatOperation> operation_queue_;
-  bool operation_in_flight_{false};
+  /// The operation currently on the wire, awaiting a response. Kept separate from
+  /// operation_queue_ so that queue_write_coil/queue_write_register (which push_front to jump
+  /// the line) can never desync from the operation that was actually sent.
+  std::optional<SmartHeatOperation> current_operation_;
 };
 
 }  // namespace esphome::smartheat

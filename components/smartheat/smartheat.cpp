@@ -36,7 +36,7 @@ void SmartHeat::dump_config() {
 }
 
 void SmartHeat::update() {
-  if (!this->operation_queue_.empty()) {
+  if (!this->operation_queue_.empty() || this->current_operation_.has_value()) {
     ESP_LOGW(TAG, "Skipping update, still processing requests from the previous interval");
     return;
   }
@@ -120,11 +120,12 @@ void SmartHeat::queue_write_register(uint16_t register_address, int16_t value,
 }
 
 void SmartHeat::process_queue_() {
-  if (this->operation_in_flight_ || this->operation_queue_.empty())
+  if (this->current_operation_.has_value() || this->operation_queue_.empty())
     return;
 
-  this->operation_in_flight_ = true;
-  const auto &op = this->operation_queue_.front();
+  this->current_operation_ = std::move(this->operation_queue_.front());
+  this->operation_queue_.pop_front();
+  const auto &op = *this->current_operation_;
   switch (op.kind) {
     case SmartHeatOperationKind::WRITE_COIL: {
       uint8_t value[2] = {static_cast<uint8_t>(op.write_value ? 0xFF : 0x00), 0x00};
@@ -186,9 +187,8 @@ void SmartHeat::dispatch_register_batch_(uint16_t start_address, uint16_t count,
 }
 
 void SmartHeat::on_modbus_data(const std::vector<uint8_t> &data) {
-  auto op = std::move(this->operation_queue_.front());
-  this->operation_queue_.pop_front();
-  this->operation_in_flight_ = false;
+  auto op = std::move(*this->current_operation_);
+  this->current_operation_.reset();
 
   switch (op.kind) {
     case SmartHeatOperationKind::WRITE_COIL:
@@ -210,20 +210,18 @@ void SmartHeat::on_modbus_data(const std::vector<uint8_t> &data) {
 }
 
 void SmartHeat::on_modbus_error(uint8_t function_code, uint8_t exception_code) {
-  const auto &op = this->operation_queue_.front();
+  const auto &op = *this->current_operation_;
   ESP_LOGW(TAG, "Modbus error accessing register %u (count %u): function 0x%02X, exception 0x%02X",
            op.register_address, op.count, function_code, exception_code);
-  this->operation_queue_.pop_front();
-  this->operation_in_flight_ = false;
+  this->current_operation_.reset();
 
   this->process_queue_();
 }
 
 bool SmartHeat::on_modbus_no_response() {
-  const auto &op = this->operation_queue_.front();
+  const auto &op = *this->current_operation_;
   ESP_LOGW(TAG, "No response accessing register %u (count %u)", op.register_address, op.count);
-  this->operation_queue_.pop_front();
-  this->operation_in_flight_ = false;
+  this->current_operation_.reset();
 
   this->process_queue_();
   return false;
