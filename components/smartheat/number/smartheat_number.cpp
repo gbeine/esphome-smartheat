@@ -26,6 +26,7 @@ void SmartHeatNumber::dump_config() {
 
 void SmartHeatNumber::control(float value) {
   auto raw_value = static_cast<int16_t>(value);
+  ESP_LOGD(TAG, "  write address=%u value=%d", this->register_address_, raw_value);
   if (this->has_states()) {
     bool valid = false;
     for (auto allowed : this->states_) {
@@ -44,6 +45,7 @@ void SmartHeatNumber::control(float value) {
 }
 
 void SmartHeatNumber::publish_value(int16_t value) {
+  ESP_LOGD(TAG, "  read address=%u value=%d", this->register_address_, value);
   if (this->has_states()) {
     bool valid = false;
     for (auto allowed : this->states_) {
