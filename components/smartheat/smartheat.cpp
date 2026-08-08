@@ -14,6 +14,21 @@ namespace esphome::smartheat {
 
 static const char *const TAG = "smartheat";
 
+static const char *operation_kind_name(SmartHeatOperationKind kind) {
+  switch (kind) {
+    case SmartHeatOperationKind::READ_COIL:
+      return "read_coil";
+    case SmartHeatOperationKind::WRITE_COIL:
+      return "write_coil";
+    case SmartHeatOperationKind::READ_REGISTER:
+      return "read_register";
+    case SmartHeatOperationKind::WRITE_REGISTER:
+      return "write_register";
+    default:
+      return "unknown";
+  }
+}
+
 void SmartHeat::setup() {}
 
 void SmartHeat::dump_config() {
@@ -103,6 +118,7 @@ std::vector<SmartHeatAddressRange> SmartHeat::compute_ranges_(std::vector<uint16
 }
 
 void SmartHeat::queue_write_coil(uint16_t register_address, bool value, std::function<void(bool)> on_complete) {
+  ESP_LOGD(TAG, "  queue write_coil address=%u value=%d", register_address, (int) value);
   SmartHeatOperation op{register_address, SmartHeatOperationKind::WRITE_COIL};
   op.write_value = value;
   op.on_coil_complete = std::move(on_complete);
@@ -112,6 +128,7 @@ void SmartHeat::queue_write_coil(uint16_t register_address, bool value, std::fun
 
 void SmartHeat::queue_write_register(uint16_t register_address, int16_t value,
                                       std::function<void(int16_t)> on_complete) {
+  ESP_LOGD(TAG, "  queue write_register address=%u value=%d", register_address, value);
   SmartHeatOperation op{register_address, SmartHeatOperationKind::WRITE_REGISTER};
   op.write_value_register = value;
   op.on_register_complete = std::move(on_complete);
@@ -126,6 +143,7 @@ void SmartHeat::process_queue_() {
   this->current_operation_ = std::move(this->operation_queue_.front());
   this->operation_queue_.pop_front();
   const auto &op = *this->current_operation_;
+  ESP_LOGD(TAG, "  send kind=%s address=%u count=%u", operation_kind_name(op.kind), op.register_address, op.count);
   switch (op.kind) {
     case SmartHeatOperationKind::WRITE_COIL: {
       uint8_t value[2] = {static_cast<uint8_t>(op.write_value ? 0xFF : 0x00), 0x00};
@@ -151,6 +169,7 @@ void SmartHeat::process_queue_() {
 }
 
 void SmartHeat::dispatch_coil_batch_(uint16_t start_address, uint16_t count, const std::vector<uint8_t> &data) {
+  ESP_LOGD(TAG, "  dispatch coil batch start=%u count=%u", start_address, count);
   std::span<const uint8_t> span(data);
   for (auto *sensor : this->binary_sensors_) {
     auto address = sensor->get_register_address();
@@ -167,6 +186,7 @@ void SmartHeat::dispatch_coil_batch_(uint16_t start_address, uint16_t count, con
 }
 
 void SmartHeat::dispatch_register_batch_(uint16_t start_address, uint16_t count, const std::vector<uint8_t> &data) {
+  ESP_LOGD(TAG, "  dispatch register batch start=%u count=%u", start_address, count);
   std::span<const uint8_t> span(data);
   for (auto *sensor : this->sensors_) {
     auto address = sensor->get_register_address();
@@ -189,6 +209,8 @@ void SmartHeat::dispatch_register_batch_(uint16_t start_address, uint16_t count,
 void SmartHeat::on_modbus_data(const std::vector<uint8_t> &data) {
   auto op = std::move(*this->current_operation_);
   this->current_operation_.reset();
+  ESP_LOGD(TAG, "  received response kind=%s address=%u count=%u", operation_kind_name(op.kind), op.register_address,
+           op.count);
 
   switch (op.kind) {
     case SmartHeatOperationKind::WRITE_COIL:
@@ -211,6 +233,8 @@ void SmartHeat::on_modbus_data(const std::vector<uint8_t> &data) {
 
 void SmartHeat::on_modbus_error(uint8_t function_code, uint8_t exception_code) {
   const auto &op = *this->current_operation_;
+  ESP_LOGD(TAG, "  modbus error kind=%s address=%u count=%u", operation_kind_name(op.kind), op.register_address,
+           op.count);
   ESP_LOGW(TAG, "Modbus error accessing register %u (count %u): function 0x%02X, exception 0x%02X",
            op.register_address, op.count, function_code, exception_code);
   this->current_operation_.reset();
@@ -220,6 +244,8 @@ void SmartHeat::on_modbus_error(uint8_t function_code, uint8_t exception_code) {
 
 bool SmartHeat::on_modbus_no_response() {
   const auto &op = *this->current_operation_;
+  ESP_LOGD(TAG, "  modbus no_response kind=%s address=%u count=%u", operation_kind_name(op.kind), op.register_address,
+           op.count);
   ESP_LOGW(TAG, "No response accessing register %u (count %u)", op.register_address, op.count);
   this->current_operation_.reset();
 
